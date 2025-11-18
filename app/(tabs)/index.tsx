@@ -1,98 +1,161 @@
-import { Image } from 'expo-image';
-import { Platform, StyleSheet } from 'react-native';
+import { AddressType, Cafe } from '@/types/types';
+import Mapbox, { Camera, LocationPuck, MapView, MarkerView } from '@rnmapbox/maps';
+import * as Location from 'expo-location';
+import React, { useEffect, useRef, useState } from 'react';
+import { StyleSheet, Text, View } from 'react-native';
 
-import { HelloWave } from '@/components/hello-wave';
-import ParallaxScrollView from '@/components/parallax-scroll-view';
-import { ThemedText } from '@/components/themed-text';
-import { ThemedView } from '@/components/themed-view';
-import { Link } from 'expo-router';
+Mapbox.setAccessToken('pk.eyJ1IjoiaGNsZW1lbmNlIiwiYSI6ImNtZjJsMzRxMDFmYXEybXIxaGFxZ3g4OGUifQ.NJEpxsJP_PoQd-vrej9Ugg');
 
-export default function HomeScreen() {
+const App = () => {
+  const cameraRef = useRef<Camera>(null);
+  const [userLocation, setUserLocation] = useState<[number, number]>([-79.4512, 43.6568]); // Default: Toronto
+  const [address, setAddress] = useState<AddressType | null>(null);
+  const [cafes, setCafes] = useState<Cafe[]>([]);
+
+  // Request location permissions and get user location
+  useEffect(() => {
+    (async () => {
+      const { status } = await Location.requestForegroundPermissionsAsync();
+      if (status !== 'granted') {
+        console.log('Permission to access location was denied');
+        return;
+      }
+
+      const location = await Location.getCurrentPositionAsync({});
+      setUserLocation([location.coords.longitude, location.coords.latitude]);
+    })();
+  }, []);
+
+  // Reverse geocode function
+  const reverseGeocode = async (longitude: number, latitude: number) => {
+    try {
+      const accessToken = 'pk.eyJ1IjoiaGNsZW1lbmNlIiwiYSI6ImNtZjJsMzRxMDFmYXEybXIxaGFxZ3g4OGUifQ.NJEpxsJP_PoQd-vrej9Ugg';
+      const response = await fetch(
+        `https://api.mapbox.com/search/geocode/v6/reverse?longitude=${longitude}&latitude=${latitude}&access_token=${accessToken}`
+      );
+
+      if (!response.ok) {
+        throw new Error('Failed to reverse geocode');
+      }
+
+      const data = await response.json();
+
+      if (data.features && data.features.length > 0) {
+        const feature = data.features[0];
+        const properties = feature.properties || {};
+        const context = properties.context || {};
+
+        setAddress({
+          address1: properties.address_line1 || '',
+          address2: properties.address_line2 || '',
+          formattedAddress: properties.formatted || feature.place_name || '',
+          city: context.place?.name || '',
+          region: context.region?.name || '',
+          postalCode: context.postcode?.name || '',
+          country: context.country?.name || '',
+          lat: latitude,
+          lng: longitude,
+        });
+      }
+    } catch (error) {
+      console.error('Error reverse geocoding:', error);
+    }
+  };
+
   return (
-    <ParallaxScrollView
-      headerBackgroundColor={{ light: '#A1CEDC', dark: '#1D3D47' }}
-      headerImage={
-        <Image
-          source={require('@/assets/images/partial-react-logo.png')}
-          style={styles.reactLogo}
+    <View style={styles.page}>
+      <MapView
+        style={styles.map}
+        styleURL="mapbox://styles/hclemence/cmf1d9fji000n01s8g7wpcfd9"
+      >
+        <Camera
+          ref={cameraRef}
+          zoomLevel={13}
+          centerCoordinate={userLocation}
+          animationMode="flyTo"
+          animationDuration={2000}
         />
-      }>
-      <ThemedView style={styles.titleContainer}>
-        <ThemedText type="title">Welcome!</ThemedText>
-        <HelloWave />
-      </ThemedView>
-      <ThemedView style={styles.stepContainer}>
-        <ThemedText type="subtitle">Step 1: Try it</ThemedText>
-        <ThemedText>
-          Edit <ThemedText type="defaultSemiBold">app/(tabs)/index.tsx</ThemedText> to see changes.
-          Press{' '}
-          <ThemedText type="defaultSemiBold">
-            {Platform.select({
-              ios: 'cmd + d',
-              android: 'cmd + m',
-              web: 'F12',
-            })}
-          </ThemedText>{' '}
-          to open developer tools.
-        </ThemedText>
-      </ThemedView>
-      <ThemedView style={styles.stepContainer}>
-        <Link href="/modal">
-          <Link.Trigger>
-            <ThemedText type="subtitle">Step 2: Explore</ThemedText>
-          </Link.Trigger>
-          <Link.Preview />
-          <Link.Menu>
-            <Link.MenuAction title="Action" icon="cube" onPress={() => alert('Action pressed')} />
-            <Link.MenuAction
-              title="Share"
-              icon="square.and.arrow.up"
-              onPress={() => alert('Share pressed')}
-            />
-            <Link.Menu title="More" icon="ellipsis">
-              <Link.MenuAction
-                title="Delete"
-                icon="trash"
-                destructive
-                onPress={() => alert('Delete pressed')}
-              />
-            </Link.Menu>
-          </Link.Menu>
-        </Link>
 
-        <ThemedText>
-          {`Tap the Explore tab to learn more about what's included in this starter app.`}
-        </ThemedText>
-      </ThemedView>
-      <ThemedView style={styles.stepContainer}>
-        <ThemedText type="subtitle">Step 3: Get a fresh start</ThemedText>
-        <ThemedText>
-          {`When you're ready, run `}
-          <ThemedText type="defaultSemiBold">npm run reset-project</ThemedText> to get a fresh{' '}
-          <ThemedText type="defaultSemiBold">app</ThemedText> directory. This will move the current{' '}
-          <ThemedText type="defaultSemiBold">app</ThemedText> to{' '}
-          <ThemedText type="defaultSemiBold">app-example</ThemedText>.
-        </ThemedText>
-      </ThemedView>
-    </ParallaxScrollView>
+        {/* User location puck */}
+        <LocationPuck
+          puckBearingEnabled
+          puckBearing="heading"
+          pulsing={{ isEnabled: true }}
+        />
+
+        {/* Cafe markers */}
+        {cafes.map((cafe) => {
+          if (cafe.longitude == null || cafe.latitude == null) return null;
+          
+          return (
+            <MarkerView
+              key={cafe.id}
+              coordinate={[cafe.longitude, cafe.latitude]}
+            >
+              <View style={styles.markerContainer}>
+                <View style={styles.marker} />
+                <View style={styles.popup}>
+                  <Text style={styles.popupText}>{cafe.name}</Text>
+                </View>
+              </View>
+            </MarkerView>
+          );
+        })}
+      </MapView>
+    </View>
   );
-}
+};
+
+export default App;
 
 const styles = StyleSheet.create({
-  titleContainer: {
-    flexDirection: 'row',
+  page: {
+    flex: 1,
+  },
+  map: {
+    flex: 1,
+  },
+  markerContainer: {
     alignItems: 'center',
-    gap: 8,
   },
-  stepContainer: {
-    gap: 8,
-    marginBottom: 8,
+  marker: {
+    width: 30,
+    height: 30,
+    borderRadius: 15,
+    backgroundColor: '#FFD151',
+    borderWidth: 2,
+    borderColor: '#fff',
   },
-  reactLogo: {
-    height: 178,
-    width: 290,
-    bottom: 0,
-    left: 0,
+  popup: {
+    backgroundColor: 'white',
+    padding: 8,
+    borderRadius: 4,
+    marginTop: 4,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.25,
+    shadowRadius: 3.84,
+    elevation: 5,
+  },
+  popupText: {
+    fontWeight: 'bold',
+    fontSize: 12,
+  },
+  addressContainer: {
     position: 'absolute',
+    top: 50,
+    left: 10,
+    right: 10,
+    backgroundColor: 'white',
+    padding: 12,
+    borderRadius: 8,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.25,
+    shadowRadius: 3.84,
+    elevation: 5,
+  },
+  addressText: {
+    fontSize: 14,
   },
 });
