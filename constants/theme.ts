@@ -5,13 +5,14 @@
 
 import { Platform } from 'react-native';
 
-const tintColorLight = '#0a7ea4';
+const tintColorLight = '#d08c60';
 const tintColorDark = '#fff';
 
 export const Colors = {
   light: {
-    text: '#11181C',
-    background: '#fff',
+    text: '#6c5d4e',
+    background: '#ede0d4', // Warm beige/cream background
+    background2: '#e6ccb2', // Complementary light brown
     tint: tintColorLight,
     icon: '#687076',
     tabIconDefault: '#687076',
